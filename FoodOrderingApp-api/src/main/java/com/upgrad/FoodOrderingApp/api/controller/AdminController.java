@@ -547,4 +547,52 @@ public class AdminController {
         err.put("message", message);
         errors.add(err);
     }
+
+    @SuppressWarnings("unchecked")
+    @RequestMapping(method = RequestMethod.POST, path = "/restaurants/{restaurantUuid}/categories",
+            consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @jakarta.transaction.Transactional
+    public ResponseEntity<Map<String, Object>> assignCategories(
+            @RequestHeader("authorization") final String headerParam,
+            @PathVariable String restaurantUuid,
+            @RequestBody Map<String, Object> request) throws AuthorizationFailedException, RestaurantNotFoundException {
+        final String accessToken = AppUtils.getBearerAuthToken(headerParam);
+        roleGuard.authorizeRole(accessToken, "ADMIN");
+
+        RestaurantEntity restaurant = adminService.getRestaurantByUuid(restaurantUuid);
+        if (restaurant == null) {
+            throw new RestaurantNotFoundException("RNF-001", "Restaurant not found");
+        }
+
+        List<String> categoryUuids = (List<String>) request.get("category_uuids");
+        if (categoryUuids == null || categoryUuids.isEmpty()) {
+            Map<String, Object> error = new HashMap<>();
+            error.put("code", "CAT-001");
+            error.put("message", "At least one category UUID is required");
+            return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
+        }
+
+        List<String> assigned = new ArrayList<>();
+        List<String> notFound = new ArrayList<>();
+
+        for (String catUuid : categoryUuids) {
+            CategoryEntity category = categoryDao.getCategoryById(catUuid);
+            if (category == null) {
+                notFound.add(catUuid);
+            } else {
+                adminService.assignCategoryToRestaurant(restaurant, category);
+                assigned.add(category.getCategoryName());
+            }
+        }
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("id", restaurant.getUuid());
+        response.put("restaurant_name", restaurant.getRestaurantName());
+        response.put("categories_assigned", assigned);
+        if (!notFound.isEmpty()) {
+            response.put("categories_not_found", notFound);
+        }
+        response.put("message", assigned.size() + " CATEGORIES ASSIGNED SUCCESSFULLY");
+        return new ResponseEntity<>(response, HttpStatus.OK);
+    }
 }

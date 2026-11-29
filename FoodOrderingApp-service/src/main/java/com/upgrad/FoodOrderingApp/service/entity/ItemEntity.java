@@ -42,8 +42,8 @@ public class ItemEntity implements Serializable {
     @NotNull
     private Integer price;
 
-    @Column(name = "type")
-    @Size(max = 10)
+    @Column(name = "type", length = 10)
+    @Enumerated(EnumType.STRING)
     @NotNull
     private ItemType type;
 

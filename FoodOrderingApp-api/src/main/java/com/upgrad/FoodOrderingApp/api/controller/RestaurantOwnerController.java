@@ -5,6 +5,8 @@ import com.upgrad.FoodOrderingApp.service.business.RestaurantOwnerService;
 import com.upgrad.FoodOrderingApp.service.common.AppUtils;
 import com.upgrad.FoodOrderingApp.service.entity.CustomerEntity;
 import com.upgrad.FoodOrderingApp.service.entity.ItemEntity;
+import com.upgrad.FoodOrderingApp.service.entity.OrderEntity;
+import com.upgrad.FoodOrderingApp.service.entity.OrderItemEntity;
 import com.upgrad.FoodOrderingApp.service.entity.RestaurantEntity;
 import com.upgrad.FoodOrderingApp.service.exception.AuthorizationFailedException;
 import com.upgrad.FoodOrderingApp.service.exception.ItemNotFoundException;
@@ -195,6 +197,79 @@ public class RestaurantOwnerController {
         Map<String, Object> response = new HashMap<>();
         response.put("id", itemUuid);
         response.put("message", "MENU ITEM DELETED SUCCESSFULLY");
+        return new ResponseEntity<>(response, HttpStatus.OK);
+    }
+
+    @RequestMapping(method = RequestMethod.PUT, path = "/restaurant/{restaurantUuid}",
+            consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Map<String, Object>> editRestaurant(
+            @RequestHeader("authorization") final String headerParam,
+            @PathVariable("restaurantUuid") final String restaurantUuid,
+            @RequestBody Map<String, Object> request)
+            throws AuthorizationFailedException, RestaurantNotFoundException {
+
+        final String accessToken = AppUtils.getBearerAuthToken(headerParam);
+        CustomerEntity customer = roleGuard.authorizeRole(accessToken, "RESTAURANT_OWNER");
+
+        String name = (String) request.get("restaurant_name");
+        String photoUrl = (String) request.get("photo_url");
+        Integer avgPrice = request.get("average_price_for_two") != null
+                ? ((Number) request.get("average_price_for_two")).intValue() : null;
+
+        RestaurantEntity restaurant = ownerService.editRestaurant(restaurantUuid, customer, name, photoUrl, avgPrice);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("id", restaurant.getUuid());
+        response.put("restaurant_name", restaurant.getRestaurantName());
+        response.put("photo_url", restaurant.getPhotoUrl());
+        response.put("average_price_for_two", restaurant.getAveragePriceForTwo());
+        response.put("status", restaurant.getStatus());
+        response.put("message", "RESTAURANT UPDATED SUCCESSFULLY");
+        return new ResponseEntity<>(response, HttpStatus.OK);
+    }
+
+    @RequestMapping(method = RequestMethod.GET, path = "/restaurant/{restaurantUuid}/orders",
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Map<String, Object>> getRestaurantOrders(
+            @RequestHeader("authorization") final String headerParam,
+            @PathVariable("restaurantUuid") final String restaurantUuid)
+            throws AuthorizationFailedException, RestaurantNotFoundException {
+
+        final String accessToken = AppUtils.getBearerAuthToken(headerParam);
+        CustomerEntity customer = roleGuard.authorizeRole(accessToken, "RESTAURANT_OWNER");
+
+        List<OrderEntity> orders = ownerService.getOrdersForRestaurant(restaurantUuid, customer);
+
+        List<Map<String, Object>> orderList = orders.stream().map(o -> {
+            Map<String, Object> m = new HashMap<>();
+            m.put("id", o.getUuid());
+            m.put("bill", o.getBill());
+            m.put("discount", o.getDiscount());
+            m.put("date", o.getDate().toString());
+            m.put("status", o.getStatus());
+            m.put("customer_name", o.getCustomer().getFirstName()
+                    + (o.getCustomer().getLastName() != null ? " " + o.getCustomer().getLastName() : ""));
+            if (o.getAddress() != null) {
+                m.put("address", o.getAddress().getFlatBuilNo() + ", "
+                        + o.getAddress().getLocality() + ", " + o.getAddress().getCity());
+            }
+            List<Map<String, Object>> items = new ArrayList<>();
+            if (o.getItems() != null) {
+                for (OrderItemEntity oi : o.getItems()) {
+                    Map<String, Object> im = new HashMap<>();
+                    im.put("item_name", oi.getItem().getItemName());
+                    im.put("quantity", oi.getQuantity());
+                    im.put("price", oi.getPrice());
+                    items.add(im);
+                }
+            }
+            m.put("items", items);
+            return m;
+        }).collect(Collectors.toList());
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("orders", orderList);
+        response.put("count", orderList.size());
         return new ResponseEntity<>(response, HttpStatus.OK);
     }
 }

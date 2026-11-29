@@ -70,6 +70,18 @@ public class AdminService {
         return customerDao.countAllCustomers();
     }
 
+    public RestaurantEntity getRestaurantByUuid(String uuid) {
+        return restaurantDao.getRestaurantByUuid(uuid);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void assignCategoryToRestaurant(RestaurantEntity restaurant, CategoryEntity category) {
+        RestaurantCategoryEntity rc = new RestaurantCategoryEntity();
+        rc.setRestaurantEntity(restaurant);
+        rc.setCategoryEntity(category);
+        entityManager.persist(rc);
+    }
+
     @Transactional(propagation = Propagation.REQUIRED)
     public CustomerEntity changeUserRole(String customerUuid, String newRole) throws CustomerNotFoundException {
         if (!VALID_ROLES.contains(newRole)) {

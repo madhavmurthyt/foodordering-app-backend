@@ -85,6 +85,29 @@ public class RestaurantOwnerService {
     }
 
     @Transactional(propagation = Propagation.REQUIRED)
+    public RestaurantEntity editRestaurant(String restaurantUuid, CustomerEntity owner,
+                                            String name, String photoUrl, Integer avgPrice)
+            throws RestaurantNotFoundException, AuthorizationFailedException {
+        RestaurantEntity restaurant = getOwnedRestaurant(restaurantUuid, owner);
+
+        if (name != null && !name.isEmpty()) restaurant.setRestaurantName(name);
+        if (photoUrl != null) restaurant.setPhotoUrl(photoUrl);
+        if (avgPrice != null) restaurant.setAvgPrice(avgPrice);
+
+        return restaurantDao.updateRestaurant(restaurant);
+    }
+
+    public List<OrderEntity> getOrdersForRestaurant(String restaurantUuid, CustomerEntity owner)
+            throws RestaurantNotFoundException, AuthorizationFailedException {
+        RestaurantEntity restaurant = getOwnedRestaurant(restaurantUuid, owner);
+        return entityManager.createQuery(
+                "SELECT o FROM OrderEntity o WHERE o.restaurant = :restaurant ORDER BY o.date DESC",
+                OrderEntity.class)
+            .setParameter("restaurant", restaurant)
+            .getResultList();
+    }
+
+    @Transactional(propagation = Propagation.REQUIRED)
     public ItemEntity addMenuItem(String restaurantUuid, CustomerEntity owner,
                                    String itemName, Integer price, String type)
             throws RestaurantNotFoundException, AuthorizationFailedException, ItemNotFoundException {

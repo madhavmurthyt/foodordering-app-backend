@@ -30,6 +30,7 @@ public class ItemDao {
 
     public ItemEntity saveItem(ItemEntity item) {
         entityManager.persist(item);
+        entityManager.flush();
         return item;
     }
 
