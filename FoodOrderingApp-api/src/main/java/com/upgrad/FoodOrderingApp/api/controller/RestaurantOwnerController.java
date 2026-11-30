@@ -247,8 +247,14 @@ public class RestaurantOwnerController {
             m.put("discount", o.getDiscount());
             m.put("date", o.getDate().toString());
             m.put("status", o.getStatus());
-            m.put("customer_name", o.getCustomer().getFirstName()
-                    + (o.getCustomer().getLastName() != null ? " " + o.getCustomer().getLastName() : ""));
+            if (o.getCustomer() != null) {
+                m.put("customer_name", o.getCustomer().getFirstName()
+                        + (o.getCustomer().getLastName() != null ? " " + o.getCustomer().getLastName() : ""));
+            } else {
+                m.put("customer_name", o.getGuestName() != null ? o.getGuestName() : "Guest");
+                m.put("guest_email", o.getGuestEmail());
+                m.put("guest_phone", o.getGuestPhone());
+            }
             if (o.getAddress() != null) {
                 m.put("address", o.getAddress().getFlatBuilNo() + ", "
                         + o.getAddress().getLocality() + ", " + o.getAddress().getCity());

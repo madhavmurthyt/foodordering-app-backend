@@ -221,11 +221,13 @@ public class OrderController {
     @CrossOrigin
     @RequestMapping(path = "/{orderUuid}/status", method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, Object>> getOrderStatus(
-            @RequestHeader("authorization") final String headerParam,
+            @RequestHeader(value = "authorization", required = false) final String headerParam,
             @PathVariable("orderUuid") final String orderUuid) throws AuthorizationFailedException {
 
-        final String accessToken = AppUtils.getBearerAuthToken(headerParam);
-        customerService.getCustomer(accessToken);
+        if (headerParam != null && !headerParam.isBlank()) {
+            final String accessToken = AppUtils.getBearerAuthToken(headerParam);
+            customerService.getCustomer(accessToken);
+        }
 
         OrderEntity order = orderDao.getOrderByUuid(orderUuid);
         if (order == null) {
@@ -294,6 +296,106 @@ public class OrderController {
         result.put("status_updated_at", order.getStatusUpdatedAt().toString());
         result.put("message", "ORDER STATUS UPDATED SUCCESSFULLY");
         return new ResponseEntity<>(result, HttpStatus.OK);
+    }
+
+    @SuppressWarnings("unchecked")
+    @CrossOrigin
+    @RequestMapping(method = RequestMethod.POST, path = "/guest",
+            consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @org.springframework.transaction.annotation.Transactional
+    public ResponseEntity<Map<String, Object>> guestOrder(
+            @RequestBody Map<String, Object> request)
+            throws RestaurantNotFoundException, PaymentMethodNotFoundException, ItemNotFoundException,
+                   AddressNotFoundException, SaveAddressException, CouponNotFoundException {
+
+        String guestName = (String) request.get("guest_name");
+        String guestEmail = (String) request.get("guest_email");
+        String guestPhone = (String) request.get("guest_phone");
+
+        if ((guestEmail == null || guestEmail.isBlank()) && (guestPhone == null || guestPhone.isBlank())) {
+            Map<String, Object> error = new HashMap<>();
+            error.put("code", "GCO-001");
+            error.put("message", "guest_email or guest_phone is required");
+            return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
+        }
+
+        Map<String, Object> addressMap = (Map<String, Object>) request.get("address");
+        if (addressMap == null) {
+            Map<String, Object> error = new HashMap<>();
+            error.put("code", "GCO-002");
+            error.put("message", "Inline address is required for guest orders");
+            return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
+        }
+
+        String flat = (String) addressMap.getOrDefault("flat_buil_number", "");
+        String locality = (String) addressMap.getOrDefault("locality", "");
+        String city = (String) addressMap.getOrDefault("city", "");
+        String pincode = (String) addressMap.getOrDefault("pincode", "");
+        String stateUuid = (String) addressMap.get("state_uuid");
+
+        if (city == null || city.isBlank() || pincode == null || pincode.isBlank() || stateUuid == null || stateUuid.isBlank()) {
+            Map<String, Object> error = new HashMap<>();
+            error.put("code", "GCO-003");
+            error.put("message", "Address must include city, pincode, and state_uuid");
+            return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
+        }
+
+        StateEntity state = addressService.getStateByUUID(stateUuid);
+
+        AddressEntity address = new AddressEntity(UUID.randomUUID().toString(), flat, locality, city, pincode, state);
+        address.setActive(1);
+        addressService.saveAddress(address, state);
+
+        String restaurantId = (String) request.get("restaurant_id");
+        if (restaurantId == null || restaurantId.isBlank()) {
+            Map<String, Object> error = new HashMap<>();
+            error.put("code", "RNF-001");
+            error.put("message", "restaurant_id is required");
+            return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
+        }
+        RestaurantEntity restaurant = restaurantService.restaurantByUUID(restaurantId);
+
+        OrderEntity orderEntity = new OrderEntity();
+        orderEntity.setUuid(UUID.randomUUID().toString());
+        orderEntity.setBill(request.get("bill") != null ? ((Number) request.get("bill")).doubleValue() : 0.0);
+        orderEntity.setDiscount(request.get("discount") != null ? ((Number) request.get("discount")).doubleValue() : 0.0);
+        orderEntity.setDate(LocalDateTime.now());
+        orderEntity.setRestaurant(restaurant);
+        orderEntity.setAddress(address);
+        orderEntity.setCustomer(null);
+        orderEntity.setGuestName(guestName);
+        orderEntity.setGuestEmail(guestEmail);
+        orderEntity.setGuestPhone(guestPhone);
+
+        if (request.get("payment_id") != null) {
+            PaymentEntity payment = paymentService.getPaymentByUUID((String) request.get("payment_id"));
+            orderEntity.setPayment(payment);
+        }
+        if (request.get("coupon_id") != null) {
+            CouponEntity coupon = orderService.getCouponByCouponId((String) request.get("coupon_id"));
+            orderEntity.setCoupon(coupon);
+        }
+
+        OrderEntity savedOrder = orderService.saveOrder(orderEntity);
+
+        List<Map<String, Object>> itemsReq = (List<Map<String, Object>>) request.get("item_quantities");
+        if (itemsReq != null) {
+            for (Map<String, Object> iq : itemsReq) {
+                OrderItemEntity orderedItem = new OrderItemEntity();
+                ItemEntity item = itemService.getItemById((String) iq.get("item_id"));
+                orderedItem.setOrder(savedOrder);
+                orderedItem.setItem(item);
+                orderedItem.setQuantity(((Number) iq.get("quantity")).intValue());
+                orderedItem.setPrice(((Number) iq.get("price")).intValue());
+                orderService.saveOrderItem(orderedItem);
+            }
+        }
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("id", savedOrder.getUuid());
+        result.put("status", "ORDER SUCCESSFULLY PLACED");
+        result.put("message", "Track your order at GET /api/order/" + savedOrder.getUuid() + "/status");
+        return new ResponseEntity<>(result, HttpStatus.CREATED);
     }
 
 }

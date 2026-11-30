@@ -66,7 +66,6 @@ public class OrderEntity implements Serializable {
     @OneToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "customer_id", referencedColumnName = "id")
     @OnDelete(action = OnDeleteAction.CASCADE)
-    @NotNull
     @ToStringExclude
     @HashCodeExclude
     @EqualsExclude
@@ -89,6 +88,15 @@ public class OrderEntity implements Serializable {
     @HashCodeExclude
     @EqualsExclude
     private RestaurantEntity restaurant;
+
+    @Column(name = "guest_name", length = 100)
+    private String guestName;
+
+    @Column(name = "guest_email", length = 200)
+    private String guestEmail;
+
+    @Column(name = "guest_phone", length = 20)
+    private String guestPhone;
 
     @Column(name = "status")
     @Size(max = 30)
@@ -205,6 +213,30 @@ public class OrderEntity implements Serializable {
 
     public void setItems(Set<OrderItemEntity> items) {
         this.items = items;
+    }
+
+    public String getGuestName() {
+        return guestName;
+    }
+
+    public void setGuestName(String guestName) {
+        this.guestName = guestName;
+    }
+
+    public String getGuestEmail() {
+        return guestEmail;
+    }
+
+    public void setGuestEmail(String guestEmail) {
+        this.guestEmail = guestEmail;
+    }
+
+    public String getGuestPhone() {
+        return guestPhone;
+    }
+
+    public void setGuestPhone(String guestPhone) {
+        this.guestPhone = guestPhone;
     }
 
     public String getStatus() {

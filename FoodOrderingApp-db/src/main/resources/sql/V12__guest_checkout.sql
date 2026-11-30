@@ -1,0 +1,5 @@
+ALTER TABLE orders ALTER COLUMN customer_id DROP NOT NULL;
+
+ALTER TABLE orders ADD COLUMN guest_name VARCHAR(100);
+ALTER TABLE orders ADD COLUMN guest_email VARCHAR(200);
+ALTER TABLE orders ADD COLUMN guest_phone VARCHAR(20);
