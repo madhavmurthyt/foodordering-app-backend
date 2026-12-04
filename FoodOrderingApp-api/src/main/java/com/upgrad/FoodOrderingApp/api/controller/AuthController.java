@@ -50,7 +50,7 @@ public class AuthController {
         String rawToken = passwordResetService.createResetToken(email.trim().toLowerCase());
 
         if (rawToken != null) {
-            String resetLink = resetPasswordUrl + "?token=" + rawToken;
+            String resetLink = resetPasswordUrl + "/" + rawToken;
             sendResetEmail(email, resetLink);
         }
 
