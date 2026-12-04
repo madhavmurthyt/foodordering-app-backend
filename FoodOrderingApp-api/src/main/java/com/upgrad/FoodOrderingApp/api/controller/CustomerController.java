@@ -95,6 +95,58 @@ public class CustomerController {
         return new ResponseEntity<LoginResponse>(response, headers, HttpStatus.OK);
     }
 
+    @CrossOrigin
+    @RequestMapping(method = RequestMethod.POST, path = "/facebook-login", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<LoginResponse> facebookLogin(@RequestBody final Map<String, String> request) throws AuthenticationFailedException, UnexpectedException {
+        String accessToken = request.get("access_token");
+        if (accessToken == null || accessToken.isEmpty()) {
+            throw new AuthenticationFailedException("ATH-005", "Facebook access token is required");
+        }
+
+        final CustomerAuthEntity customerAuthEntity = customerService.authenticateWithFacebook(accessToken);
+        final CustomerEntity customer = customerAuthEntity.getCustomer();
+
+        final LoginResponse response = new LoginResponse();
+        response.id(customer.getUuid())
+                .firstName(customer.getFirstName())
+                .lastName(customer.getLastName())
+                .contactNumber(customer.getContactNumber())
+                .emailAddress(customer.getEmail())
+                .message("LOGGED IN SUCCESSFULLY");
+        response.setRole(customer.getRole());
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(AppConstants.HTTP_ACCESS_TOKEN_HEADER, customerAuthEntity.getAccessToken());
+        headers.setAccessControlExposeHeaders(Collections.singletonList(AppConstants.HTTP_ACCESS_TOKEN_HEADER));
+        return new ResponseEntity<LoginResponse>(response, headers, HttpStatus.OK);
+    }
+
+    @CrossOrigin
+    @RequestMapping(method = RequestMethod.POST, path = "/apple-login", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<LoginResponse> appleLogin(@RequestBody final Map<String, String> request) throws AuthenticationFailedException, UnexpectedException {
+        String identityToken = request.get("identity_token");
+        if (identityToken == null || identityToken.isEmpty()) {
+            throw new AuthenticationFailedException("ATH-006", "Apple identity token is required");
+        }
+
+        final CustomerAuthEntity customerAuthEntity = customerService.authenticateWithApple(identityToken);
+        final CustomerEntity customer = customerAuthEntity.getCustomer();
+
+        final LoginResponse response = new LoginResponse();
+        response.id(customer.getUuid())
+                .firstName(customer.getFirstName())
+                .lastName(customer.getLastName())
+                .contactNumber(customer.getContactNumber())
+                .emailAddress(customer.getEmail())
+                .message("LOGGED IN SUCCESSFULLY");
+        response.setRole(customer.getRole());
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(AppConstants.HTTP_ACCESS_TOKEN_HEADER, customerAuthEntity.getAccessToken());
+        headers.setAccessControlExposeHeaders(Collections.singletonList(AppConstants.HTTP_ACCESS_TOKEN_HEADER));
+        return new ResponseEntity<LoginResponse>(response, headers, HttpStatus.OK);
+    }
+
     /**
      * Methods takes a customer's access token and logs the user out of the application
      *

@@ -22,15 +22,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.time.LocalDateTime;
 import java.time.ZonedDateTime;
 import java.util.Collections;
+import java.util.Map;
 import java.util.UUID;
 
 import static com.upgrad.FoodOrderingApp.service.common.GenericErrorCode.*;
 
 @Service
 public class CustomerService {
+
+    private static final Logger logger = LoggerFactory.getLogger(CustomerService.class);
 
     @Autowired
     private CustomerDao customerDao;
@@ -40,6 +46,21 @@ public class CustomerService {
 
     @Value("${google.client-id}")
     private String googleClientId;
+
+    @Value("${facebook.app-id:}")
+    private String facebookAppId;
+
+    @Value("${facebook.app-secret:}")
+    private String facebookAppSecret;
+
+    @Value("${apple.client-id:}")
+    private String appleClientId;
+
+    @Value("${apple.team-id:}")
+    private String appleTeamId;
+
+    @Value("${apple.key-id:}")
+    private String appleKeyId;
 
     /**
      * Method takes CustomerEntity and stores it on the database
@@ -318,6 +339,135 @@ public class CustomerService {
         authEntity.setExpiresAt(expiresAt.toLocalDateTime());
         authEntity.setAccessToken(jwtTokenProvider.generateToken(customer.getUuid(), loginAt, expiresAt));
         return customerDao.saveCustomerAuthentication(authEntity);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRED)
+    public CustomerAuthEntity authenticateWithFacebook(String accessToken)
+            throws AuthenticationFailedException {
+        Map<String, Object> fbProfile = verifyFacebookToken(accessToken);
+        if (fbProfile == null) {
+            throw new AuthenticationFailedException("ATH-005", "Invalid Facebook access token");
+        }
+
+        String fbUserId = (String) fbProfile.get("id");
+        String email = (String) fbProfile.get("email");
+        String name = (String) fbProfile.get("name");
+
+        return findOrCreateOAuthUser("FACEBOOK", fbUserId, email, name);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRED)
+    public CustomerAuthEntity authenticateWithApple(String identityToken)
+            throws AuthenticationFailedException {
+        Map<String, Object> appleClaims = verifyAppleToken(identityToken);
+        if (appleClaims == null) {
+            throw new AuthenticationFailedException("ATH-006", "Invalid Apple identity token");
+        }
+
+        String appleUserId = (String) appleClaims.get("sub");
+        String email = (String) appleClaims.get("email");
+        String name = email != null ? email.split("@")[0] : "Apple User";
+
+        return findOrCreateOAuthUser("APPLE", appleUserId, email, name);
+    }
+
+    private CustomerAuthEntity findOrCreateOAuthUser(String provider, String providerId,
+                                                      String email, String name)
+            throws AuthenticationFailedException {
+        CustomerEntity customer = customerDao.getCustomerByProviderId(provider, providerId);
+
+        if (customer == null && email != null) {
+            customer = customerDao.getCustomerByEmail(email);
+            if (customer != null) {
+                customer.setAuthProvider(provider);
+                customer.setProviderId(providerId);
+                customerDao.updateCustomer(customer);
+            }
+        }
+
+        if (customer == null) {
+            customer = new CustomerEntity();
+            customer.setUuid(UUID.randomUUID().toString());
+            String firstName = name;
+            String lastName = null;
+            if (name != null && name.contains(" ")) {
+                firstName = name.substring(0, name.indexOf(' '));
+                lastName = name.substring(name.indexOf(' ') + 1);
+            }
+            customer.setFirstName(firstName != null ? firstName : "User");
+            customer.setLastName(lastName);
+            customer.setEmail(email);
+            customer.setAuthProvider(provider);
+            customer.setProviderId(providerId);
+            if (!customerDao.adminExists()) {
+                customer.setRole("ADMIN");
+            }
+            customerDao.saveCustomer(customer);
+        }
+
+        JwtTokenProvider jwtTokenProvider = new JwtTokenProvider(googleClientId);
+        CustomerAuthEntity authEntity = new CustomerAuthEntity();
+        authEntity.setCustomer(customer);
+        authEntity.setUuid(UUID.randomUUID().toString());
+        ZonedDateTime loginAt = ZonedDateTime.now();
+        ZonedDateTime expiresAt = loginAt.plusHours(AppConstants.EIGHT_8);
+        authEntity.setLoginAt(loginAt.toLocalDateTime());
+        authEntity.setExpiresAt(expiresAt.toLocalDateTime());
+        authEntity.setAccessToken(jwtTokenProvider.generateToken(customer.getUuid(), loginAt, expiresAt));
+        return customerDao.saveCustomerAuthentication(authEntity);
+    }
+
+    private Map<String, Object> verifyFacebookToken(String accessToken) {
+        if (facebookAppId == null || facebookAppId.isBlank()) {
+            logger.warn("FACEBOOK_APP_ID not configured — using stubbed verification");
+            return null;
+        }
+        try {
+            java.net.URL url = new java.net.URI(
+                    "https://graph.facebook.com/me?fields=id,name,email&access_token=" + accessToken)
+                    .toURL();
+            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(5000);
+            if (conn.getResponseCode() != 200) return null;
+
+            String body = new String(conn.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            com.google.api.client.json.gson.GsonFactory gsonFactory = GsonFactory.getDefaultInstance();
+            @SuppressWarnings("unchecked")
+            Map<String, Object> result = gsonFactory.createJsonParser(body).parse(Map.class);
+            if (result.get("id") == null) return null;
+            return result;
+        } catch (Exception e) {
+            logger.warn("Facebook token verification failed: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private Map<String, Object> verifyAppleToken(String identityToken) {
+        if (appleClientId == null || appleClientId.isBlank()) {
+            logger.warn("APPLE_CLIENT_ID not configured — using stubbed verification");
+            return null;
+        }
+        try {
+            String[] parts = identityToken.split("\\.");
+            if (parts.length != 3) return null;
+            String payload = new String(java.util.Base64.getUrlDecoder().decode(parts[1]),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            com.google.api.client.json.gson.GsonFactory gsonFactory = GsonFactory.getDefaultInstance();
+            @SuppressWarnings("unchecked")
+            Map<String, Object> claims = gsonFactory.createJsonParser(payload).parse(Map.class);
+
+            String iss = (String) claims.get("iss");
+            if (!"https://appleid.apple.com".equals(iss)) return null;
+            String aud = (String) claims.get("aud");
+            if (!appleClientId.equals(aud)) return null;
+
+            return claims;
+        } catch (Exception e) {
+            logger.warn("Apple token verification failed: {}", e.getMessage());
+            return null;
+        }
     }
 
     private CustomerEntity getCustomerByContactNumber(final String contactNumber) {
