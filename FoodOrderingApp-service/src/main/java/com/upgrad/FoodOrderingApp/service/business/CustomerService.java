@@ -444,25 +444,66 @@ public class CustomerService {
         }
     }
 
+    private volatile com.nimbusds.jose.jwk.JWKSet appleJwkSet;
+    private volatile long appleJwkSetFetchedAt;
+    private static final long JWKS_CACHE_TTL_MS = 24 * 60 * 60 * 1000L;
+
+    private com.nimbusds.jose.jwk.JWKSet getAppleJwkSet() throws Exception {
+        if (appleJwkSet != null && (System.currentTimeMillis() - appleJwkSetFetchedAt) < JWKS_CACHE_TTL_MS) {
+            return appleJwkSet;
+        }
+        appleJwkSet = com.nimbusds.jose.jwk.JWKSet.load(
+                new java.net.URI("https://appleid.apple.com/auth/keys").toURL());
+        appleJwkSetFetchedAt = System.currentTimeMillis();
+        return appleJwkSet;
+    }
+
     private Map<String, Object> verifyAppleToken(String identityToken) {
         if (appleClientId == null || appleClientId.isBlank()) {
-            logger.warn("APPLE_CLIENT_ID not configured — using stubbed verification");
+            logger.warn("APPLE_CLIENT_ID not configured");
             return null;
         }
         try {
-            String[] parts = identityToken.split("\\.");
-            if (parts.length != 3) return null;
-            String payload = new String(java.util.Base64.getUrlDecoder().decode(parts[1]),
-                    java.nio.charset.StandardCharsets.UTF_8);
-            com.google.api.client.json.gson.GsonFactory gsonFactory = GsonFactory.getDefaultInstance();
-            @SuppressWarnings("unchecked")
-            Map<String, Object> claims = gsonFactory.createJsonParser(payload).parse(Map.class);
+            com.nimbusds.jwt.SignedJWT signedJWT = com.nimbusds.jwt.SignedJWT.parse(identityToken);
 
-            String iss = (String) claims.get("iss");
-            if (!"https://appleid.apple.com".equals(iss)) return null;
-            String aud = (String) claims.get("aud");
-            if (!appleClientId.equals(aud)) return null;
+            String kid = signedJWT.getHeader().getKeyID();
+            com.nimbusds.jose.jwk.JWKSet jwkSet = getAppleJwkSet();
+            com.nimbusds.jose.jwk.JWK jwk = jwkSet.getKeyByKeyId(kid);
+            if (jwk == null) {
+                logger.warn("Apple JWKS has no key for kid={}", kid);
+                return null;
+            }
 
+            com.nimbusds.jose.proc.JWSVerificationKeySelector<com.nimbusds.jose.proc.SecurityContext> keySelector =
+                    new com.nimbusds.jose.proc.JWSVerificationKeySelector<>(
+                            signedJWT.getHeader().getAlgorithm(),
+                            new com.nimbusds.jose.jwk.source.ImmutableJWKSet<>(jwkSet));
+
+            com.nimbusds.jwt.proc.DefaultJWTProcessor<com.nimbusds.jose.proc.SecurityContext> processor =
+                    new com.nimbusds.jwt.proc.DefaultJWTProcessor<>();
+            processor.setJWSKeySelector(keySelector);
+
+            com.nimbusds.jwt.JWTClaimsSet claimsSet = processor.process(signedJWT, null);
+
+            if (!"https://appleid.apple.com".equals(claimsSet.getIssuer())) {
+                logger.warn("Apple token issuer mismatch: {}", claimsSet.getIssuer());
+                return null;
+            }
+            if (!claimsSet.getAudience().contains(appleClientId)) {
+                logger.warn("Apple token audience mismatch");
+                return null;
+            }
+            if (claimsSet.getExpirationTime() != null
+                    && claimsSet.getExpirationTime().before(new java.util.Date())) {
+                logger.warn("Apple token expired");
+                return null;
+            }
+
+            Map<String, Object> claims = new java.util.HashMap<>();
+            claims.put("sub", claimsSet.getSubject());
+            claims.put("email", claimsSet.getStringClaim("email"));
+            claims.put("iss", claimsSet.getIssuer());
+            claims.put("aud", appleClientId);
             return claims;
         } catch (Exception e) {
             logger.warn("Apple token verification failed: {}", e.getMessage());
