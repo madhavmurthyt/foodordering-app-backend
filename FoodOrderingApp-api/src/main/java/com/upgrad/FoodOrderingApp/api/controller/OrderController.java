@@ -46,6 +46,9 @@ public class OrderController {
     @Autowired
     private RoleGuard roleGuard;
 
+    @Autowired
+    private RestaurantHoursService restaurantHoursService;
+
     private static final List<String> ORDER_STATUS_FLOW = List.of(
         "PLACED", "CONFIRMED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"
     );
@@ -169,6 +172,18 @@ public class OrderController {
         AddressEntity addressEntity = addressService.getAddressByUUID(saveOrderRequest.getAddressId(), customerEntity);
         orderEntity.setAddress(addressEntity);
         RestaurantEntity restaurantEntity = restaurantService.restaurantByUUID(saveOrderRequest.getRestaurantId().toString());
+
+        // Check if restaurant is currently open
+        if (!restaurantHoursService.isCurrentlyOpen(restaurantEntity.getId())) {
+            SaveOrderResponse closedResponse = new SaveOrderResponse();
+            closedResponse.setStatus("FAILED");
+            closedResponse.setId(null);
+            Map<String, Object> errorMap = new HashMap<>();
+            errorMap.put("code", "RHR-002");
+            errorMap.put("message", "Restaurant is currently closed");
+            return new ResponseEntity(errorMap, HttpStatus.BAD_REQUEST);
+        }
+
         orderEntity.setRestaurant(restaurantEntity);
         OrderEntity savedOrderEntity = orderService.saveOrder(orderEntity);
         List<ItemQuantity> itemQuantities = saveOrderRequest.getItemQuantities();
@@ -354,6 +369,14 @@ public class OrderController {
             return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
         }
         RestaurantEntity restaurant = restaurantService.restaurantByUUID(restaurantId);
+
+        // Check if restaurant is currently open
+        if (!restaurantHoursService.isCurrentlyOpen(restaurant.getId())) {
+            Map<String, Object> errorMap = new HashMap<>();
+            errorMap.put("code", "RHR-002");
+            errorMap.put("message", "Restaurant is currently closed");
+            return new ResponseEntity<>(errorMap, HttpStatus.BAD_REQUEST);
+        }
 
         OrderEntity orderEntity = new OrderEntity();
         orderEntity.setUuid(UUID.randomUUID().toString());
