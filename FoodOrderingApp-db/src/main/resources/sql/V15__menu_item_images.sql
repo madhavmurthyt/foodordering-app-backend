@@ -1,0 +1,2 @@
+ALTER TABLE item ADD COLUMN image_url VARCHAR(500);
+ALTER TABLE item ADD COLUMN thumbnail_url VARCHAR(500);

@@ -47,6 +47,12 @@ public class ItemEntity implements Serializable {
     @NotNull
     private ItemType type;
 
+    @Column(name = "image_url", length = 500)
+    private String imageUrl;
+
+    @Column(name = "thumbnail_url", length = 500)
+    private String thumbnailUrl;
+
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(name = "category_item",
         joinColumns = {@JoinColumn(name = "item_id")},
@@ -102,6 +108,22 @@ public class ItemEntity implements Serializable {
 
     public void setType(ItemType type) {
         this.type = type;
+    }
+
+    public String getImageUrl() {
+        return imageUrl;
+    }
+
+    public void setImageUrl(String imageUrl) {
+        this.imageUrl = imageUrl;
+    }
+
+    public String getThumbnailUrl() {
+        return thumbnailUrl;
+    }
+
+    public void setThumbnailUrl(String thumbnailUrl) {
+        this.thumbnailUrl = thumbnailUrl;
     }
 
     public Set<CategoryEntity> getCategories() {
