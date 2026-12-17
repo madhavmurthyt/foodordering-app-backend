@@ -7,6 +7,7 @@ import org.springframework.stereotype.Repository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.NoResultException;
 import jakarta.persistence.PersistenceContext;
+import java.util.Collection;
 import java.util.List;
 
 @Repository
@@ -89,5 +90,18 @@ public class RestaurantDao {
             .setParameter("rid", restaurantId)
             .setParameter("iid", itemId)
             .executeUpdate();
+    }
+
+    /**
+     * Find active restaurants that have at least one category whose UUID is in the given collection.
+     */
+    public List<RestaurantEntity> getRestaurantsByCategoryUuids(Collection<String> categoryUuids) {
+        return entityManager.createQuery(
+            "SELECT DISTINCT r FROM RestaurantEntity r " +
+            "JOIN r.restaurantCategoryEntitySet rc " +
+            "WHERE r.status = 'ACTIVE' AND rc.categoryEntity.uuid IN :uuids " +
+            "ORDER BY r.customerRating DESC", RestaurantEntity.class)
+            .setParameter("uuids", categoryUuids)
+            .getResultList();
     }
 }

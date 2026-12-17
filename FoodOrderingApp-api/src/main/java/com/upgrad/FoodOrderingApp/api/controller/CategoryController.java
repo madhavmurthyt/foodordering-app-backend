@@ -13,9 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 
 @RestController
 public class CategoryController {
@@ -82,6 +80,29 @@ public class CategoryController {
                 ));
 
         return new ResponseEntity<CategoriesListResponse>(categoriesListResponse, HttpStatus.OK);
+    }
+
+    /**
+     * GET /categories — public endpoint returning all cuisine categories (id, name).
+     */
+    @CrossOrigin
+    @RequestMapping(method = RequestMethod.GET, path = "/categories", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Map<String, Object>> getAllCategories() {
+        List<CategoryEntity> categories = categoryService.getAllCategoriesOrderedByName();
+
+        List<Map<String, Object>> categoryList = new ArrayList<>();
+        if (categories != null) {
+            for (CategoryEntity cat : categories) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", cat.getUuid());
+                item.put("name", cat.getCategoryName());
+                categoryList.add(item);
+            }
+        }
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("categories", categoryList);
+        return new ResponseEntity<>(response, HttpStatus.OK);
     }
 
 }

@@ -85,11 +85,21 @@ public class RestaurantController {
      */
     @CrossOrigin
     @RequestMapping(method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<RestaurantListResponse> getAllRestaurantDetails() {
+    public ResponseEntity<RestaurantListResponse> getAllRestaurantDetails(
+            @RequestParam(value = "cuisine", required = false) String cuisine) {
         List<RestaurantList> restaurantList = new ArrayList<RestaurantList>();
 
-        //Get Restaurants information
-        List<RestaurantEntity> restaurantEntityList = restaurantService.restaurantsByRating();
+        //Get Restaurants information — optionally filtered by cuisine category UUIDs
+        List<RestaurantEntity> restaurantEntityList;
+        if (cuisine != null && !cuisine.isBlank()) {
+            List<String> cuisineUuids = Arrays.stream(cuisine.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .collect(Collectors.toList());
+            restaurantEntityList = restaurantService.restaurantsByCategoryUuids(cuisineUuids);
+        } else {
+            restaurantEntityList = restaurantService.restaurantsByRating();
+        }
 
         //transform restaurant information into response objects
         for (RestaurantEntity restaurantEntity : restaurantEntityList) {
@@ -140,7 +150,7 @@ public class RestaurantController {
      */
     @CrossOrigin
     @RequestMapping(path = "/name/{reastaurant_name}", method = RequestMethod.GET, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<RestaurantListResponse> getAllRestaurantDetails(@PathVariable("reastaurant_name") String name) throws RestaurantNotFoundException {
+    public ResponseEntity<RestaurantListResponse> getRestaurantsByName(@PathVariable("reastaurant_name") String name) throws RestaurantNotFoundException {
         List<RestaurantList> restaurantList = new ArrayList<RestaurantList>();
 
         //Get Restaurants information

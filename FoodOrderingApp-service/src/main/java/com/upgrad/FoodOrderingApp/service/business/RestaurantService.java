@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
 
 import static com.upgrad.FoodOrderingApp.service.common.GenericErrorCode.*;
@@ -68,5 +69,9 @@ public class RestaurantService {
         restaurant.setNumberCustomersRated(restaurant.getNumberOfCustomersRated() + 1); // update the number of customers who gave rating
         return restaurantDao.updateRestaurantRating(restaurant);
 
+    }
+
+    public List<RestaurantEntity> restaurantsByCategoryUuids(Collection<String> categoryUuids) {
+        return restaurantDao.getRestaurantsByCategoryUuids(categoryUuids);
     }
 }
