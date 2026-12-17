@@ -68,6 +68,22 @@ public class OrderDao {
         return entityManager.merge(order);
     }
 
+    public List<OrderEntity> getOrdersForCustomerPaginated(String customerId, int page, int size) {
+        return entityManager.createQuery(
+            "SELECT o FROM OrderEntity o WHERE o.customer.uuid = :customerId ORDER BY o.date DESC", OrderEntity.class)
+            .setParameter("customerId", customerId)
+            .setFirstResult(page * size)
+            .setMaxResults(size)
+            .getResultList();
+    }
+
+    public long countOrdersForCustomer(String customerId) {
+        return (Long) entityManager.createQuery(
+            "SELECT COUNT(o) FROM OrderEntity o WHERE o.customer.uuid = :customerId")
+            .setParameter("customerId", customerId)
+            .getSingleResult();
+    }
+
     public long countAllOrders() {
         return (Long) entityManager.createQuery("SELECT COUNT(o) FROM OrderEntity o").getSingleResult();
     }

@@ -78,4 +78,16 @@ public class OrderService {
     public OrderItemEntity saveOrderItem(OrderItemEntity orderedItem) {
         return orderDao.saveOrderItem(orderedItem);
     }
+
+    public List<OrderEntity> getOrdersByCustomerPaginated(String customerId, int page, int size) {
+        return orderDao.getOrdersForCustomerPaginated(customerId, page, size);
+    }
+
+    public long countOrdersForCustomer(String customerId) {
+        return orderDao.countOrdersForCustomer(customerId);
+    }
+
+    public OrderEntity getOrderByUuid(String uuid) {
+        return orderDao.getOrderByUuid(uuid);
+    }
 }
